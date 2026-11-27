@@ -1,4 +1,4 @@
-"""Bridge between the ZoomCaptions overlay and Claude Code (headless `claude -p`).
+"""Bridge between the Interview Copilot overlay and Claude Code (headless `claude -p`).
 
 One long-lived Claude Code session per mock interview (stream-json in/out), so the coach remembers
 earlier questions and answers. The session is saved under a fixed id: after the mock you can open it
@@ -112,7 +112,8 @@ def claude_bin():
                      os.path.expanduser("~/.claude/local/claude")) if os.path.exists(p)), None)
 
 
-TOKEN_SERVICE = "ZoomCaptions-claude-token"
+TOKEN_SERVICE = "InterviewCopilot-claude-token"
+LEGACY_TOKEN_SERVICE = "ZoomCaptions-claude-token"   # name used before the rename
 
 
 REJECTED_TOKEN = None      # a dedicated token the server refused: ignore it and fall back to the shared login
@@ -120,14 +121,17 @@ REJECTED_TOKEN = None      # a dedicated token the server refused: ignore it and
 
 def load_token():
     """Dedicated long-lived token (claude setup-token) kept in the login keychain, if the user made one.
-    Using it keeps ZoomCaptions off the shared, rotating OAuth login that terminal/desktop Claude sessions use."""
-    try:
-        r = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", TOKEN_SERVICE, "-w"],
-                           capture_output=True, text=True, timeout=10)
+    Using it keeps Interview Copilot off the shared, rotating OAuth login that terminal/desktop Claude sessions use."""
+    for service in (TOKEN_SERVICE, LEGACY_TOKEN_SERVICE):
+        try:
+            r = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", service, "-w"],
+                               capture_output=True, text=True, timeout=10)
+        except Exception:
+            continue
         t = r.stdout.strip()
-        return t if r.returncode == 0 and t.startswith("sk-ant-") and t != REJECTED_TOKEN else None
-    except Exception:
-        return None
+        if r.returncode == 0 and t.startswith("sk-ant-") and t != REJECTED_TOKEN:
+            return t
+    return None
 
 
 def claude_env():
@@ -252,7 +256,7 @@ class Coach:
                 st = auth_status()
                 self.logged_in = st["loggedIn"]
                 out("auth", **st)
-                out("warning", msg="Токен ZoomCaptions не принят — временно работаю через обычный логин. Создайте новый: CC → Login to Claude.")
+                out("warning", msg="Токен Interview Copilot не принят — временно работаю через обычный логин. Создайте новый: CC → Login to Claude.")
                 out("error", msg="Токен отклонён, переключился на обычный логин — повторите запрос.", auth=False)
                 return
             self.logged_in = False
@@ -382,7 +386,7 @@ CLAUDE='__EXE__'
 SVC='__SVC__'
 printf '\e[8;40;220t'      # widen this Terminal window so the token prints on one line
 sleep 0.3
-echo "ZoomCaptions: создаю отдельный долгоживущий токен Claude (claude setup-token, ~1 год, ваша подписка)."
+echo "Interview Copilot: создаю отдельный долгоживущий токен Claude (claude setup-token, ~1 год, ваша подписка)."
 echo "Откроется браузер — подтвердите вход. Токен сохранится в Keychain сам."
 echo
 REC=$(mktemp -t zc-setup)
@@ -404,8 +408,8 @@ for attempt in 1 2 3; do
   if [[ "$TOKEN" == sk-ant-oat01-* ]]; then
     echo "Проверяю токен…"
     if check "$TOKEN"; then
-      security add-generic-password -U -s "$SVC" -a "$USER" -l "ZoomCaptions Claude token" -w "$TOKEN" -T /usr/bin/security \
-        && echo "Готово: токен проверен и сохранён в Keychain («$SVC»). ZoomCaptions подхватит его сам — окно можно закрыть."
+      security add-generic-password -U -s "$SVC" -a "$USER" -l "Interview Copilot Claude token" -w "$TOKEN" -T /usr/bin/security \
+        && echo "Готово: токен проверен и сохранён в Keychain («$SVC»). Interview Copilot подхватит его сам — окно можно закрыть."
       unset TOKEN
       exit 0
     fi
@@ -416,7 +420,7 @@ for attempt in 1 2 3; do
   echo
   TOKEN=${TOKEN//[[:space:]]/}
 done
-echo "Не получилось. Нажмите «Login to Claude» в ZoomCaptions ещё раз."
+echo "Не получилось. Нажмите «Login to Claude» в Interview Copilot ещё раз."
 unset TOKEN
 """
 
@@ -426,7 +430,7 @@ def open_login_terminal():
     if not exe:
         out("auth", loggedIn=False, subscription="", error="Claude Code CLI not found (brew install claude-code)")
         return False
-    fd, path = tempfile.mkstemp(prefix="zoomcaptions-login-", suffix=".command")
+    fd, path = tempfile.mkstemp(prefix="interviewcopilot-login-", suffix=".command")
     with os.fdopen(fd, "w") as f:
         f.write(LOGIN_SCRIPT.replace("__EXE__", exe).replace("__SVC__", TOKEN_SERVICE))
     os.chmod(path, 0o700)

@@ -45,7 +45,7 @@ final class Sender {
             return
         }
         guard ensureTrusted() else {
-            completion("grant Accessibility to ZoomCaptions, then try again")
+            completion("grant Accessibility to Interview Copilot, then try again")
             return
         }
         app.activate(options: [])

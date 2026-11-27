@@ -169,9 +169,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.overlay.setBusy(false)
         }
 
-        // Local automation (Stream Deck, Shortcuts, tests): post "local.zoomcaptions.command" with
+        // Local automation (Stream Deck, Shortcuts, tests): post "local.interviewcopilot.command" with
         // object "hint" | "expand" | "feedback" | "stop" | "debrief" | "toggle".
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("local.zoomcaptions.command"),
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("local.interviewcopilot.command"),
                                                             object: nil, queue: .main) { [weak self] n in
             switch n.object as? String {
             case "hint": self?.hint()
@@ -181,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case "stop": self?.stopCoach()
             case "debrief": self?.debrief()
             case "toggle": self?.toggleOverlay()
+            case let cmd? where self?.demoScript != nil: self?.demoCommand(cmd)
             default: break
             }
         }
@@ -189,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
             guard let self, !self.workerReady || !self.coachAnswered else { return }
             AppLog.write("children silent after 20 s (worker ready: \(self.workerReady), coach: \(self.coachAnswered))")
-            self.overlay.setBanner("Распознавание/коуч не стартуют. Скорее всего macOS ждёт разрешения: найдите окно «ZoomCaptions would like to access files in your Desktop folder» и нажмите Allow (или System Settings → Privacy & Security → Files and Folders → ZoomCaptions → Desktop). Чтобы это не повторялось после пересборки, запустите ./make-signing-cert.sh.")
+            self.overlay.setBanner("Распознавание/коуч не стартуют. Скорее всего macOS ждёт разрешения: найдите окно «Interview Copilot would like to access files in your Desktop folder» и нажмите Allow (или System Settings → Privacy & Security → Files and Folders → Interview Copilot → Desktop). Чтобы это не повторялось после пересборки, запустите ./make-signing-cert.sh.")
         }
         do { try worker.start(workerSpec()) } catch { overlay.setStatus("⚠︎ \(error.localizedDescription)") }
         do { try coach.start(coachSpec()) } catch { overlay.setBanner("⚠︎ \(error.localizedDescription)") }
@@ -209,14 +210,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .filter { $0.processIdentifier != me }
         guard !others.isEmpty else { return false }
         let a = NSAlert()
-        a.messageText = "ZoomCaptions уже запущен"
+        a.messageText = "Interview Copilot уже запущен"
         a.informativeText = "Его окно поверх экрана; меню — «CC» в строке меню."
         a.runModal()
         NSApp.terminate(nil)
         return true
     }
 
+    /// Demo-only commands for README screenshots: "settings", "snapshot:<png>", "snapshot-settings:<png>".
+    private func demoCommand(_ cmd: String) {
+        let log: (String?) -> Void = { AppLog.write("snapshot: \($0 ?? "saved")") }
+        if cmd == "settings" {
+            openSettings()
+        } else if cmd.hasPrefix("size:") {                      // size:680x760 (points)
+            let wh = cmd.dropFirst("size:".count).split(separator: "x").compactMap { Double($0) }
+            if wh.count == 2 {
+                var f = overlay.panel.frame
+                f.origin.y += f.height - wh[1]
+                f.size = NSSize(width: wh[0], height: wh[1])
+                overlay.panel.setFrame(f, display: true)
+            }
+        } else if cmd.hasPrefix("snapshot:"), let root = overlay.panel.contentView {
+            Snapshot.save(root, to: String(cmd.dropFirst("snapshot:".count)), cornerRadius: 12, done: log)
+        } else if cmd.hasPrefix("snapshot-settings:"),
+                  let root = NSApp.windows.first(where: { $0.isVisible && $0.title.hasSuffix("Settings") })?.contentView {
+            Snapshot.save(root, to: String(cmd.dropFirst("snapshot-settings:".count)), done: log)
+        }
+    }
+
+    /// IC_DEMO=<script.txt>: play a scripted conversation (demo/demo_worker.py) instead of capturing audio.
+    var demoScript: String? { ProcessInfo.processInfo.environment["IC_DEMO"] }
+
     private func workerSpec() -> LineProcess.Spec {
+        if let demo = demoScript {
+            return .init(python: python, script: projectDir + "/demo/demo_worker.py", args: [demo], cwd: projectDir,
+                         log: projectDir + "/worker.log")
+        }
         var args = ["--language", Prefs.language, "--preview", Prefs.preview,
                     "--mic-min-db", String(format: "%.0f", Prefs.micMinDb)]
         if !Prefs.echoFilter { args.append("--no-echo-filter") }
@@ -263,7 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if msg == "listening" {
                 if !workerReady {
                     workerReady = true
-                    startCapture()
+                    if demoScript == nil { startCapture() }
                 }
             } else {
                 overlay.setStatus(msg)
@@ -297,7 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startMic() {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .denied, .restricted:
-            overlay.setBanner("Нет доступа к микрофону: System Settings → Privacy & Security → Microphone → ZoomCaptions.")
+            overlay.setBanner("Нет доступа к микрофону: System Settings → Privacy & Security → Microphone → Interview Copilot.")
             return
         default: break
         }
@@ -306,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             AppLog.write("mic: access \(ok ? "granted" : "denied")")
             DispatchQueue.main.async {
                 guard ok else {
-                    self.overlay.setBanner("Нет доступа к микрофону: System Settings → Privacy & Security → Microphone → ZoomCaptions.")
+                    self.overlay.setBanner("Нет доступа к микрофону: System Settings → Privacy & Security → Microphone → Interview Copilot.")
                     return
                 }
                 do {
@@ -460,7 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func login() {
         coach.writeJSON(["cmd": "login"])
-        overlay.setBanner("Открыл Terminal: `claude setup-token` создаст отдельный токен ZoomCaptions (≈1 год). Подтвердите вход в браузере — токен сохранится в Keychain сам, окно обновится.")
+        overlay.setBanner("Открыл Terminal: `claude setup-token` создаст отдельный токен Interview Copilot (≈1 год). Подтвердите вход в браузере — токен сохранится в Keychain сам, окно обновится.")
     }
 
     @objc func newMock() {
@@ -505,7 +534,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit ZoomCaptions", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Interview Copilot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
         let editItem = NSMenuItem()

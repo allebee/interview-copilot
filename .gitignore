@@ -3,6 +3,7 @@
 __pycache__/
 *.pyc
 ZoomCaptions.app/
+InterviewCopilot.app/
 models/
 
 # Personal data: your prompts, knowledge base, transcripts, logs

@@ -1,4 +1,4 @@
-# ZoomCaptions — mock interview coach for macOS
+# Interview Copilot — mock interview coach for macOS
 
 [Русская версия](README.ru.md)
 
@@ -7,6 +7,14 @@ A floating window on top of your Zoom (or Google Meet) call. The top half shows 
 Speech recognition runs locally on your Mac. Claude receives text only, and only when you press a button.
 
 > **For practice only.** Use it for mock interviews with a friend. When AI tools are not allowed in a real interview, quit the app (CC → Quit) before the call. Using it to get hidden help in a real interview is dishonest, and companies can and do reject candidates for it.
+
+| Hint (⌘1): a line to say right away + key points | Expand (⌥⌘3): architecture with a Mermaid diagram |
+|---|---|
+| ![Hint](docs/screenshots/hint.png) | ![Expand](docs/screenshots/expand.png) |
+
+<p align="center"><img src="docs/screenshots/settings.png" width="560" alt="Settings"><br><sub>Settings: speech language, live-preview model, echo filter, Coach model, answer length. A second tab edits every prompt.</sub></p>
+
+<sub>Screenshots come from the built-in demo mode: a scripted call, real Coach answers. The UI and default prompts are in Russian, and you can edit them.</sub>
 
 ## Requirements
 
@@ -27,7 +35,7 @@ cd interview-copilot
 `setup.sh` does three things:
 1. creates `.venv`;
 2. downloads Whisper large-v3-turbo, Parakeet v3 and Silero VAD into `~/.cache/huggingface` and `models/`;
-3. builds `ZoomCaptions.app` in the project folder.
+3. builds `InterviewCopilot.app` in the project folder.
 
 Run `./setup.sh --kazakh` to also get the Kazakh / mixed kk-ru model.
 
@@ -37,20 +45,20 @@ Recommended, once:
 ./make-signing-cert.sh && ./build.sh
 ```
 
-This creates a local signing certificate, «ZoomCaptions Local», in your Keychain. Without it, macOS forgets the Microphone, System Audio and Accessibility permissions after every rebuild.
+This creates a local signing certificate, «InterviewCopilot Local», in your Keychain. Without it, macOS forgets the Microphone, System Audio and Accessibility permissions after every rebuild.
 
 Keep the project wherever you like. The app finds its scripts through the path written into it at build time, so run `./build.sh` again if you move the folder.
 
 ## First run
 
 ```bash
-open ZoomCaptions.app
+open InterviewCopilot.app
 ```
 
 1. **Permissions.** Allow microphone and system audio recording. If the project is in `~/Desktop` or `~/Documents`, also allow folder access.
 2. **Connect Claude Code.** Click **Login to Claude** at the top of the window (or CC → Login to Claude).
    - A Terminal window opens and runs `claude setup-token`.
-   - Confirm in the browser. The long-lived token is saved to your Keychain as `ZoomCaptions-claude-token`.
+   - Confirm in the browser. The long-lived token is saved to your Keychain as `InterviewCopilot-claude-token`.
    - A dedicated token keeps the Coach from logging out your other Claude Code sessions. If you skip this step, the Coach uses your normal `claude` login.
 3. **Tell the Coach who you are.** Open Settings (⚙︎) → Prompts → **Context**. Describe:
    - the role and company you are preparing for;
@@ -63,7 +71,7 @@ open ZoomCaptions.app
 ## Zoom or Google Meet
 
 - **Zoom** (default): the app captures only the Zoom app's audio.
-- **Google Meet, Teams, or anything in a browser:** choose CC → **«Весь системный звук»** (all system audio), or start the app with `open ZoomCaptions.app --args --system`. In this mode everything playing on the Mac is labelled «Интервьюер», so mute music and notifications.
+- **Google Meet, Teams, or anything in a browser:** choose CC → **«Весь системный звук»** (all system audio), or start the app with `open InterviewCopilot.app --args --system`. In this mode everything playing on the Mac is labelled «Интервьюер», so mute music and notifications.
 
 Use headphones. On laptop speakers, the mic hears the other side. The echo filter cuts most of that echo, but short replies can get lost.
 
@@ -116,7 +124,7 @@ Zoom audio ─ Core Audio tap ─┐                 ┌─ Parakeet v3 (MLX)  �
 Microphone ─ AVAudioEngine ──┘   (2 channels)  └─ Whisper turbo (MLX) + glossary → final line
                                      │ JSON
                                      ▼
-                     ZoomCaptions.app (Swift overlay)
+                     InterviewCopilot.app (Swift overlay)
                                      │ JSON
                                      ▼
                      coach.py ─► claude -p (stream-json, one session per mock, --resume)
@@ -128,7 +136,25 @@ Microphone ─ AVAudioEngine ──┘   (2 channels)  └─ Whisper turbo (MLX
 - **Coach.** One long-lived headless Claude Code process per mock, with tools disabled, so it remembers the whole conversation. Prompt caching keeps the first token at about 1–2 s.
 - **Recovery.** Worker and coach restart automatically. Audio capture restarts on device changes and after sleep.
 
-Automation: post the distributed notification `local.zoomcaptions.command` with object `hint`, `expand`, `feedback`, `diagram`, `stop`, `debrief` or `toggle`, e.g. from a Stream Deck.
+Automation: post the distributed notification `local.interviewcopilot.command` with object `hint`, `expand`, `feedback`, `diagram`, `stop`, `debrief` or `toggle`, e.g. from a Stream Deck.
+
+## Demo mode
+
+Play a scripted conversation instead of listening to a call. Handy for trying the Coach without a friend, and for screenshots:
+
+```bash
+open --env IC_DEMO="$PWD/demo/script.txt" InterviewCopilot.app
+```
+
+- Each line of the script is `Интервьюер: …` or `Я: …`.
+- No audio is captured.
+- The window is not hidden from screen capture.
+
+The `local.interviewcopilot.command` notification also accepts these demo-only commands:
+- `size:700x600` resizes the window;
+- `snapshot:/path.png` saves the window to a PNG;
+- `settings` opens Settings;
+- `snapshot-settings:/path.png` saves the Settings window to a PNG.
 
 ## Files
 
@@ -150,7 +176,7 @@ Automation: post the distributed notification `local.zoomcaptions.command` with 
 There is no setting for Kazakh in the UI. Run `./setup.sh --kazakh`, then:
 
 ```bash
-open --env ZC_WORKER_ARGS="--final w2v --preview final" ZoomCaptions.app
+open --env ZC_WORKER_ARGS="--final w2v --preview final" InterviewCopilot.app
 ```
 
 This uses [`alibiserikbay/kazakh-russian-mixed-stt`](https://huggingface.co/alibiserikbay/kazakh-russian-mixed-stt). The model outputs no Latin script and no punctuation.

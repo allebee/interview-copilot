@@ -92,7 +92,7 @@ final class AudioTap {
             desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         }
         desc.uuid = UUID()
-        desc.name = "ZoomCaptions tap"
+        desc.name = "InterviewCopilot tap"
         desc.isPrivate = true
         desc.muteBehavior = .unmuted
 
@@ -114,7 +114,7 @@ final class AudioTap {
         // Aggregate device that contains only the tap, clocked by the default output device
         let outputUID = try AudioTap.defaultOutputUID()
         let dict: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "ZoomCaptions",
+            kAudioAggregateDeviceNameKey: "InterviewCopilot",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
@@ -272,7 +272,7 @@ final class MicCapture {
                 return
             } catch {
                 lastVPError = "\(error)"
-                NSLog("ZoomCaptions: voice processing failed, falling back: \(error)")
+                NSLog("Interview Copilot: voice processing failed, falling back: \(error)")
                 stop()
                 try? engine.inputNode.setVoiceProcessingEnabled(false)
                 engine.reset()

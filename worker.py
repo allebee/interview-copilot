@@ -1,4 +1,4 @@
-"""Streaming STT worker for ZoomCaptions.
+"""Streaming STT worker for Interview Copilot.
 
 Two audio channels arrive on stdin: 0 = interviewer (Zoom output), 1 = me (microphone).
 Each channel is segmented by the bundled Silero-style VAD. While someone speaks, a fast

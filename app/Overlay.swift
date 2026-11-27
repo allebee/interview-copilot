@@ -44,7 +44,7 @@ final class Overlay: NSObject, NSTextFieldDelegate, WKScriptMessageHandler, WKNa
     let feedbackButton = Overlay.button("Feedback", "Оценка моего последнего ответа (⌥⌘2)")
     let diagramButton = Overlay.button("Diagram", "Схема архитектуры + таблица trade-off (⌥⌘4)")
     let stopButton = Overlay.button("■", "Остановить ответ (⌥⌘0)")
-    let loginButton = Overlay.button("Login to Claude", "Откроет Terminal с `claude setup-token`: отдельный долгоживущий токен для ZoomCaptions")
+    let loginButton = Overlay.button("Login to Claude", "Откроет Terminal с `claude setup-token`: отдельный долгоживущий токен для Interview Copilot")
     let settingsButton = Overlay.button("⚙︎", "Settings и промпты")
 
     var onAsk: ((String) -> Void)?
@@ -89,7 +89,8 @@ final class Overlay: NSObject, NSTextFieldDelegate, WKScriptMessageHandler, WKNa
         panel.isMovable = true
         panel.becomesKeyOnlyIfNeeded = true
         panel.minSize = NSSize(width: 420, height: 180)
-        panel.sharingType = .none                 // excluded from screenshots / recording / sharing
+        // Excluded from screenshots / recording / sharing — except in demo mode (IC_DEMO), which exists to take screenshots.
+        if ProcessInfo.processInfo.environment["IC_DEMO"] == nil { panel.sharingType = .none }
         panel.setFrameAutosaveName("ZoomCaptionsOverlay3")
         if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(panel.frame) }) {
             panel.setFrame(rect, display: false)  // saved position is on a display that is gone

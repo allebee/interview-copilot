@@ -1,12 +1,14 @@
 #!/bin/bash
-# One-time: create a self-signed code-signing identity "ZoomCaptions Local" in your login keychain.
+# One-time: create a self-signed code-signing identity "InterviewCopilot Local" in your login keychain.
 # With it, build.sh signs the app with a stable identity, so macOS keeps the Accessibility /
 # Microphone / System Audio permissions across rebuilds (ad-hoc signatures change every build).
 set -euo pipefail
-NAME="ZoomCaptions Local"
-if security find-certificate -c "$NAME" >/dev/null 2>&1; then
-  echo "\"$NAME\" already exists in your keychain."; exit 0
-fi
+NAME="InterviewCopilot Local"
+for N in "$NAME" "ZoomCaptions Local"; do   # the second is the name used before the rename
+  if security find-certificate -c "$N" >/dev/null 2>&1; then
+    echo "\"$N\" already exists in your keychain."; exit 0
+  fi
+done
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 cat > "$TMP/cert.cnf" <<CNF
 [req]

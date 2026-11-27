@@ -6,6 +6,13 @@ enum Prefs {
     private static let d = UserDefaults.standard
 
     static func register() {
+        // The app used to be "ZoomCaptions" (bundle id local.zoomcaptions): carry its settings over once.
+        if !d.bool(forKey: "migratedFromZoomCaptions") {
+            for (k, v) in d.persistentDomain(forName: "local.zoomcaptions") ?? [:] where d.object(forKey: k) == nil {
+                d.set(v, forKey: k)
+            }
+            d.set(true, forKey: "migratedFromZoomCaptions")
+        }
         d.register(defaults: [
             "language": "ru", "preview": "parakeet", "echoFilter": true, "answerLength": "default",
             "coachModel": "claude-sonnet-5-5", "debriefModel": "claude-opus-5-5",
@@ -86,7 +93,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
     private func build() {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
                          styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = "ZoomCaptions — Settings"
+        w.title = "Interview Copilot — Settings"
         w.minSize = NSSize(width: 620, height: 420)
         w.isReleasedWhenClosed = false
         w.delegate = self

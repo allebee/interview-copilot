@@ -1,4 +1,4 @@
-# ZoomCaptions — коуч для mock-интервью
+# Interview Copilot — коуч для mock-интервью
 
 [English version](README.md)
 
@@ -9,6 +9,14 @@
 Распознавание речи идёт локально на Mac. В Claude отправляется только текст и только по нажатию кнопки.
 
 > **Только для тренировок с другом.** На реальных интервью, где AI запрещён, закрывайте приложение (CC → Quit) до начала звонка. Скрытая подсказка на настоящем интервью — это обман, за него отказывают.
+
+| Hint (⌘1): фраза + тезисы | Expand (⌥⌘3): архитектура со схемой Mermaid |
+|---|---|
+| ![Hint](docs/screenshots/hint.png) | ![Expand](docs/screenshots/expand.png) |
+
+<p align="center"><img src="docs/screenshots/settings.png" width="560" alt="Settings"><br><sub>Settings: язык речи, модель живого текста, фильтр эха, модель Coach, длина подсказок. Во второй вкладке редактируются все промпты.</sub></p>
+
+<sub>Скриншоты сняты во встроенном демо-режиме: диалог идёт по сценарию, ответы Coach настоящие.</sub>
 
 ## Что нужно
 
@@ -26,7 +34,7 @@ cd interview-copilot
 ./setup.sh
 ```
 
-Скрипт ставит Python-окружение, скачивает Whisper turbo, Parakeet v3 и Silero VAD, затем собирает `ZoomCaptions.app`. С флагом `./setup.sh --kazakh` он дополнительно скачивает казахскую модель.
+Скрипт ставит Python-окружение, скачивает Whisper turbo, Parakeet v3 и Silero VAD, затем собирает `InterviewCopilot.app`. С флагом `./setup.sh --kazakh` он дополнительно скачивает казахскую модель.
 
 Желательно один раз выполнить:
 
@@ -34,16 +42,16 @@ cd interview-copilot
 ./make-signing-cert.sh && ./build.sh
 ```
 
-Скрипт создаёт в Keychain сертификат «ZoomCaptions Local». С ним доступы Microphone, System Audio и Accessibility не слетают после каждой пересборки. Если перенесёте папку проекта, выполните `./build.sh` заново.
+Скрипт создаёт в Keychain сертификат «InterviewCopilot Local». С ним доступы Microphone, System Audio и Accessibility не слетают после каждой пересборки. Если перенесёте папку проекта, выполните `./build.sh` заново.
 
 ## Первый запуск
 
 ```bash
-open ZoomCaptions.app
+open InterviewCopilot.app
 ```
 
 1. Разрешите доступ к микрофону и к записи системного звука. Если проект лежит в `~/Desktop` или `~/Documents`, разрешите и доступ к папке.
-2. Нажмите **Login to Claude** вверху окна. Откроется Terminal с `claude setup-token`: подтвердите вход в браузере. Токен сохранится в Keychain под именем `ZoomCaptions-claude-token`. Отдельный токен нужен, чтобы coach не выбивал другие сессии Claude Code с общего логина.
+2. Нажмите **Login to Claude** вверху окна. Откроется Terminal с `claude setup-token`: подтвердите вход в браузере. Токен сохранится в Keychain под именем `InterviewCopilot-claude-token`. Отдельный токен нужен, чтобы coach не выбивал другие сессии Claude Code с общего логина.
 3. **Заполните Settings → Prompts → Context:**
    - на какую роль и в какую компанию готовитесь;
    - ваши проекты и цифры, которые можно называть;
@@ -57,7 +65,7 @@ open ZoomCaptions.app
 ## Zoom или Google Meet
 
 - **Zoom** (по умолчанию): захватывается звук только приложения Zoom.
-- **Google Meet, Teams, браузер:** CC → **«Весь системный звук»** или запуск `open ZoomCaptions.app --args --system`. В этом режиме всё, что играет на Маке, попадает в «Интервьюер», поэтому выключите музыку и уведомления.
+- **Google Meet, Teams, браузер:** CC → **«Весь системный звук»** или запуск `open InterviewCopilot.app --args --system`. В этом режиме всё, что играет на Маке, попадает в «Интервьюер», поэтому выключите музыку и уведомления.
 
 Лучше в наушниках. Если звук идёт из динамиков, микрофон слышит собеседника. Фильтр эха вырезает повторы, но короткие реплики могут теряться.
 
@@ -102,7 +110,7 @@ Zoom audio ─ Core Audio tap ─┐                 ┌─ Parakeet v3 (MLX)  �
 Microphone ─ AVAudioEngine ──┘   (2 канала)    └─ Whisper turbo (MLX) + glossary → финальная строка
                                      │ JSON
                                      ▼
-                     ZoomCaptions.app (Swift overlay)
+                     InterviewCopilot.app (Swift overlay)
                                      │ JSON
                                      ▼
                      coach.py ─► claude -p (stream-json, одна сессия на mock, --resume)
@@ -114,7 +122,19 @@ Microphone ─ AVAudioEngine ──┘   (2 канала)    └─ Whisper turb
 - **Coach.** Один процесс Claude Code на весь mock, инструменты выключены, поэтому он помнит весь разговор.
 - **Восстановление.** `worker` и `coach` перезапускаются сами при сбое. Захват звука перезапускается при смене устройств и после сна.
 
-**Автоматизация:** distributed notification `local.zoomcaptions.command` с object `hint`, `expand`, `feedback`, `diagram`, `stop`, `debrief` или `toggle`.
+**Автоматизация:** distributed notification `local.interviewcopilot.command` с object `hint`, `expand`, `feedback`, `diagram`, `stop`, `debrief` или `toggle`.
+
+## Демо-режим
+
+Вместо звонка проигрывается диалог по сценарию. Удобно, чтобы попробовать Coach без собеседника или снять скриншоты:
+
+```bash
+open --env IC_DEMO="$PWD/demo/script.txt" InterviewCopilot.app
+```
+
+- Строки сценария имеют вид `Интервьюер: …` или `Я: …`.
+- Звук не захватывается.
+- Окно не скрыто от захвата экрана.
 
 ## Если что-то не работает
 
@@ -130,7 +150,7 @@ Microphone ─ AVAudioEngine ──┘   (2 канала)    └─ Whisper turb
 Выполните `./setup.sh --kazakh`, затем:
 
 ```bash
-open --env ZC_WORKER_ARGS="--final w2v --preview final" ZoomCaptions.app
+open --env ZC_WORKER_ARGS="--final w2v --preview final" InterviewCopilot.app
 ```
 
 Используется модель `alibiserikbay/kazakh-russian-mixed-stt`. Латиницы и пунктуации у неё нет.

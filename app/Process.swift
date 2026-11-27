@@ -63,7 +63,7 @@ final class LineProcess {
     private func launch() throws {
         guard let spec else { return }
         guard FileManager.default.isExecutableFile(atPath: spec.python) else {
-            throw NSError(domain: "ZoomCaptions", code: 1,
+            throw NSError(domain: "InterviewCopilot", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Python env not found (\(spec.python)). Run ./setup.sh"])
         }
         let p = Process()
