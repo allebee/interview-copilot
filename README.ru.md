@@ -21,8 +21,8 @@
 ## Установка
 
 ```bash
-git clone https://github.com/allebee/zoom-captions.git
-cd zoom-captions
+git clone https://github.com/allebee/interview-copilot.git
+cd interview-copilot
 ./setup.sh
 ```
 

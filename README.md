@@ -19,8 +19,8 @@ Speech recognition runs locally on your Mac. Claude receives text only, and only
 ## Install
 
 ```bash
-git clone https://github.com/allebee/zoom-captions.git
-cd zoom-captions
+git clone https://github.com/allebee/interview-copilot.git
+cd interview-copilot
 ./setup.sh
 ```
 
