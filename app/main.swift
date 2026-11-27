@@ -124,6 +124,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.onAsk = { [weak self] q in self?.askCoach("ask", text: q) }
 
         settings.onWorkerSettingsChanged = { [weak self] in self?.restartWorker() }
+        settings.onLanguageChanged = { [weak self] in
+            self?.restartWorker()
+            self?.restartCoach()               // coach.py picks its default prompts by language
+            self?.overlay.applyLanguage()
+            self?.updateClaudeIndicator()
+        }
         settings.onCoachModelsChanged = { [weak self] in
             self?.coach.writeJSON(["cmd": "set", "model": Prefs.coachModel, "debrief_model": Prefs.debriefModel])
             self?.updateClaudeIndicator()
@@ -190,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
             guard let self, !self.workerReady || !self.coachAnswered else { return }
             AppLog.write("children silent after 20 s (worker ready: \(self.workerReady), coach: \(self.coachAnswered))")
-            self.overlay.setBanner("Распознавание/коуч не стартуют. Скорее всего macOS ждёт разрешения: найдите окно «Interview Copilot would like to access files in your Desktop folder» и нажмите Allow (или System Settings → Privacy & Security → Files and Folders → Interview Copilot → Desktop). Чтобы это не повторялось после пересборки, запустите ./make-signing-cert.sh.")
+            self.overlay.setBanner(L("Распознавание/коуч не стартуют. Скорее всего macOS ждёт разрешения: найдите окно «Interview Copilot would like to access files in your Desktop folder» и нажмите Allow (или System Settings → Privacy & Security → Files and Folders → Interview Copilot → Desktop). Чтобы это не повторялось после пересборки, запустите ./make-signing-cert.sh.", "Speech recognition / coach are not starting. macOS is probably waiting for a permission: find the «Interview Copilot would like to access files in your … folder» window and click Allow (or System Settings → Privacy & Security → Files and Folders → Interview Copilot). Run ./make-signing-cert.sh so this does not come back after rebuilds."))
         }
         do { try worker.start(workerSpec()) } catch { overlay.setStatus("⚠︎ \(error.localizedDescription)") }
         do { try coach.start(coachSpec()) } catch { overlay.setBanner("⚠︎ \(error.localizedDescription)") }
@@ -210,8 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .filter { $0.processIdentifier != me }
         guard !others.isEmpty else { return false }
         let a = NSAlert()
-        a.messageText = "Interview Copilot уже запущен"
-        a.informativeText = "Его окно поверх экрана; меню — «CC» в строке меню."
+        a.messageText = L("Interview Copilot уже запущен", "Interview Copilot is already running")
+        a.informativeText = L("Его окно поверх экрана; меню — «CC» в строке меню.", "Its window floats on top of the screen; the menu is «CC» in the menu bar.")
         a.runModal()
         NSApp.terminate(nil)
         return true
@@ -222,6 +228,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let log: (String?) -> Void = { AppLog.write("snapshot: \($0 ?? "saved")") }
         if cmd == "settings" {
             openSettings()
+        } else if cmd.hasPrefix("split:"), let h = Double(cmd.dropFirst("split:".count)) {   // split:150 (points)
+            overlay.setTranscriptHeight(h)
         } else if cmd.hasPrefix("size:") {                      // size:680x760 (points)
             let wh = cmd.dropFirst("size:".count).split(separator: "x").compactMap { Double($0) }
             if wh.count == 2 {
@@ -231,7 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 overlay.panel.setFrame(f, display: true)
             }
         } else if cmd.hasPrefix("snapshot:"), let root = overlay.panel.contentView {
-            Snapshot.save(root, to: String(cmd.dropFirst("snapshot:".count)), cornerRadius: 12, done: log)
+            Snapshot.save(root, to: String(cmd.dropFirst("snapshot:".count)), cornerRadius: 12, backdrop: true, done: log)
         } else if cmd.hasPrefix("snapshot-settings:"),
                   let root = NSApp.windows.first(where: { $0.isVisible && $0.title.hasSuffix("Settings") })?.contentView {
             Snapshot.save(root, to: String(cmd.dropFirst("snapshot-settings:".count)), done: log)
@@ -257,7 +265,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func coachSpec() -> LineProcess.Spec {
-        var args = ["--model", Prefs.coachModel, "--debrief-model", Prefs.debriefModel]
+        var args = ["--model", Prefs.coachModel, "--debrief-model", Prefs.debriefModel,
+                    "--lang", Prefs.language == "en" ? "en" : "ru"]
         if let extra = ProcessInfo.processInfo.environment["ZC_COACH_ARGS"] {
             args += extra.split(separator: " ").map(String.init)
         }
@@ -326,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startMic() {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .denied, .restricted:
-            overlay.setBanner("Нет доступа к микрофону: System Settings → Privacy & Security → Microphone → Interview Copilot.")
+            overlay.setBanner(L("Нет доступа к микрофону: System Settings → Privacy & Security → Microphone → Interview Copilot.", "No microphone access: System Settings → Privacy & Security → Microphone → Interview Copilot."))
             return
         default: break
         }
@@ -335,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             AppLog.write("mic: access \(ok ? "granted" : "denied")")
             DispatchQueue.main.async {
                 guard ok else {
-                    self.overlay.setBanner("Нет доступа к микрофону: System Settings → Privacy & Security → Microphone → Interview Copilot.")
+                    self.overlay.setBanner(L("Нет доступа к микрофону: System Settings → Privacy & Security → Microphone → Interview Copilot.", "No microphone access: System Settings → Privacy & Security → Microphone → Interview Copilot."))
                     return
                 }
                 do {
@@ -361,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateClaudeIndicator(_ subscription: String = "") {
         let model = Prefs.modelLabel(Prefs.coachModel)
-        overlay.setClaude(loggedIn ? "● \(model)" : "● Claude: нет входа", loggedIn: loggedIn)
+        overlay.setClaude(loggedIn ? "● \(model)" : L("● Claude: нет входа", "● Claude: not logged in"), loggedIn: loggedIn)
     }
 
     var coachAnswered = false
@@ -380,10 +389,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 overlay.setBanner("")
                 if (e["subscription"] as? String) != "token" && !tokenTipShown {
                     tokenTipShown = true
-                    flash("Совет: CC → Login to Claude / create dedicated token — тогда Claude перестанет выкидывать", seconds: 10)
+                    flash(L("Совет: CC → Login to Claude / create dedicated token — тогда Claude перестанет выкидывать", "Tip: CC → Login to Claude / create dedicated token, and Claude will stop logging you out"), seconds: 10)
                 }
             } else {
-                overlay.setBanner(err.isEmpty ? "Claude Code не залогинен — нажмите «Login to Claude» вверху." : "⚠︎ " + err)
+                overlay.setBanner(err.isEmpty ? L("Claude Code не залогинен — нажмите «Login to Claude» вверху.", "Claude Code is not logged in: click «Login to Claude» at the top.") : "⚠︎ " + err)
             }
         case "ready":
             coachSession = e["session"] as? String ?? ""
@@ -400,10 +409,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let first = (e["first_ms"] as? Int ?? 0), total = (e["total_ms"] as? Int ?? 0)
             var extra = ""
             if let path = e["path"] as? String {
-                extra = "\n\nСохранено: \(path)"
+                extra = L("\n\nСохранено: \(path)", "\n\nSaved: \(path)")
                 NSWorkspace.shared.open(URL(fileURLWithPath: path))
             }
-            overlay.coachFinish(state: "done", meta: String(format: "%.1f s до первого слова · %.1f s всего", Double(first) / 1000, Double(total) / 1000), extra: extra)
+            overlay.coachFinish(state: "done", meta: String(format: L("%.1f s до первого слова · %.1f s всего", "%.1f s to first word · %.1f s total"), Double(first) / 1000, Double(total) / 1000), extra: extra)
             runPendingAfterStop()
         case "stopped":
             coachBusy = false
@@ -436,7 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         guard loggedIn else {
-            overlay.setBanner("Claude Code не залогинен — нажмите «Login to Claude» вверху.")
+            overlay.setBanner(L("Claude Code не залогинен — нажмите «Login to Claude» вверху.", "Claude Code is not logged in: click «Login to Claude» at the top."))
             return
         }
         var req: [String: Any] = ["cmd": cmd, "length": Prefs.answerLength]
@@ -478,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func diagram() { askCoach("diagram") }
     @objc func debrief() {
         guard overlay.finalsCount > 0 else {
-            flash("транскрипт пуст — нечего разбирать")
+            flash(L("транскрипт пуст — нечего разбирать", "transcript is empty: nothing to review"))
             return
         }
         askCoach("debrief")
@@ -489,15 +498,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func login() {
         coach.writeJSON(["cmd": "login"])
-        overlay.setBanner("Открыл Terminal: `claude setup-token` создаст отдельный токен Interview Copilot (≈1 год). Подтвердите вход в браузере — токен сохранится в Keychain сам, окно обновится.")
+        overlay.setBanner(L("Открыл Terminal: `claude setup-token` создаст отдельный токен Interview Copilot (≈1 год). Подтвердите вход в браузере — токен сохранится в Keychain сам, окно обновится.", "Opened Terminal: `claude setup-token` creates a dedicated Interview Copilot token (≈1 year). Confirm the login in the browser; the token is saved to Keychain and this window updates by itself."))
     }
 
     @objc func newMock() {
         let a = NSAlert()
-        a.messageText = "Начать новый mock?"
-        a.informativeText = "Транскрипт и ответы коуча очистятся (файлы в transcripts/ и sessions/ остаются). Сделать Debrief текущего mock сначала?"
-        a.addButton(withTitle: "Новый mock")
-        a.addButton(withTitle: "Отмена")
+        a.messageText = L("Начать новый mock?", "Start a new mock?")
+        a.informativeText = L("Транскрипт и ответы коуча очистятся (файлы в transcripts/ и sessions/ остаются). Сделать Debrief текущего mock сначала?", "The transcript and coach answers will be cleared (files in transcripts/ and sessions/ stay). Run a Debrief of the current mock first?")
+        a.addButton(withTitle: L("Новый mock", "New mock"))
+        a.addButton(withTitle: L("Отмена", "Cancel"))
         NSApp.activate(ignoringOtherApps: true)
         guard a.runModal() == .alertFirstButtonReturn else { return }
         stopCoach()
@@ -506,7 +515,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         coachCursor = 0
         coach.writeJSON(["cmd": "new_session"])
         worker.writeControl(["cmd": "new_transcript"])
-        flash("новый mock")
+        flash(L("новый mock", "new mock"))
     }
 
     @objc func restartCoach() {
@@ -516,13 +525,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func copyResume() {
         guard !coachSession.isEmpty else {
-            flash("сессии пока нет")
+            flash(L("сессии пока нет", "no session yet"))
             return
         }
         let cmd = "cd '\(projectDir)/coach' && claude --resume \(coachSession)"
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(cmd, forType: .string)
-        flash("скопировано: \(cmd)")
+        flash(L("скопировано: \(cmd)", "copied: \(cmd)"))
     }
 
     // MARK: Menus
@@ -565,17 +574,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Hint  (⌘1)", #selector(hint))
         add("Expand  (⌥⌘3)", #selector(expand))
         add("Feedback  (⌥⌘2)", #selector(feedback))
-        add("Diagram — схема архитектуры  (⌥⌘4)", #selector(diagram))
+        add(L("Diagram — схема архитектуры  (⌥⌘4)", "Diagram: architecture  (⌥⌘4)"), #selector(diagram))
         add("Stop answer  (⌥⌘0)", #selector(stopCoach))
-        add("Debrief — разбор mock (Opus)", #selector(debrief))
+        add(L("Debrief — разбор mock (Opus)", "Debrief: review the mock (Opus)"), #selector(debrief))
         add("New mock…", #selector(newMock))
         add("Copy `claude --resume` for this mock", #selector(copyResume))
         add("Login to Claude / create dedicated token…", #selector(login))
         m.addItem(.separator())
         add("Settings & prompts…", #selector(openSettings))
-        add("Source: Zoom", #selector(useZoom), tag: 1)
-        add("Source: All system audio", #selector(useSystem), tag: 2)
-        add("Microphone («Я»)", #selector(toggleMic), tag: 5)
+        add("Source: Zoom app only", #selector(useZoom), tag: 1)
+        add("Source: All system audio (Google Meet, Teams, browser)", #selector(useSystem), tag: 2)
+        add(L("Microphone («Я»)", "Microphone («Me»)"), #selector(toggleMic), tag: 5)
         add("Click-through", #selector(toggleClickThrough), tag: 3)
         add("Compact (Coach only)", #selector(toggleCompact), tag: 6)
         m.addItem(.separator())
@@ -617,7 +626,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func toggleClickThrough() {
         overlay.panel.ignoresMouseEvents.toggle()
-        if overlay.panel.ignoresMouseEvents { flash("click-through on — выключить: меню CC → Click-through") }
+        if overlay.panel.ignoresMouseEvents { flash(L("click-through on — выключить: меню CC → Click-through", "click-through on: turn it off in CC → Click-through")) }
     }
     @objc func clear() { overlay.clearTranscript(); coachCursor = 0 }
     @objc func openSessions() { openFolder("sessions") }

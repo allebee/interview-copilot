@@ -2,6 +2,9 @@ import AppKit
 
 // MARK: - Preferences
 
+/// UI text and default prompts follow the speech language: English speech → English UI and English prompts.
+func L(_ ru: String, _ en: String) -> String { Prefs.language == "en" ? en : ru }
+
 enum Prefs {
     private static let d = UserDefaults.standard
 
@@ -34,13 +37,17 @@ enum Prefs {
     static var fontSize: Double { get { d.double(forKey: "fontSize") } set { d.set(newValue, forKey: "fontSize") } }
     static var compact: Bool { get { d.bool(forKey: "compact") } set { d.set(newValue, forKey: "compact") } }
 
-    static let models: [(id: String, label: String)] = [
-        ("claude-sonnet-5-5", "Sonnet 5.5 — быстро и умно"),
-        ("claude-haiku-5-5", "Haiku 5.5 — быстрее всего"),
-        ("claude-opus-5-5", "Opus 5.5 — глубже, медленнее"),
-    ]
+    /// Shipped prompt defaults for the current language.
+    static var defaultsDir: String { language == "en" ? "coach/defaults/en" : "coach/defaults" }
+
+    static var models: [(id: String, label: String)] { [
+        ("claude-sonnet-5-5", L("Sonnet 5.5 — быстро и умно", "Sonnet 5.5: fast and smart")),
+        ("claude-haiku-5-5", L("Haiku 5.5 — быстрее всего", "Haiku 5.5: fastest")),
+        ("claude-opus-5-5", L("Opus 5.5 — глубже, медленнее", "Opus 5.5: deeper, slower")),
+    ] }
     static func modelLabel(_ id: String) -> String {
-        models.first { $0.id == id }?.label.components(separatedBy: " — ").first ?? id
+        models.first { $0.id == id }?.label.components(separatedBy: CharacterSet(charactersIn: "—:")).first?
+            .trimmingCharacters(in: .whitespaces) ?? id
     }
 }
 
@@ -49,6 +56,7 @@ enum Prefs {
 final class SettingsController: NSObject, NSWindowDelegate {
     /// Called when a setting that needs the STT worker restarted changes.
     var onWorkerSettingsChanged: (() -> Void)?
+    var onLanguageChanged: (() -> Void)?
     var onCoachModelsChanged: (() -> Void)?
     var onAppearanceChanged: (() -> Void)?
     var onMicSettingsChanged: (() -> Void)?
@@ -62,19 +70,19 @@ final class SettingsController: NSObject, NSWindowDelegate {
     private var currentFile = ""
 
     // label, path relative to project, default path relative to project (nil = no default)
-    private lazy var files: [(String, String, String?)] = [
-        ("Context — кто я, роль, проекты", "coach/prompts/context.md", "coach/defaults/context.md"),
-        ("System — правила коуча", "coach/prompts/system.md", "coach/defaults/system.md"),
-        ("Hint (⌘1)", "coach/prompts/hint.md", "coach/defaults/hint.md"),
-        ("Expand (⌥⌘3)", "coach/prompts/expand.md", "coach/defaults/expand.md"),
-        ("Feedback (⌥⌘2)", "coach/prompts/feedback.md", "coach/defaults/feedback.md"),
-        ("Diagram (⌥⌘4)", "coach/prompts/diagram.md", "coach/defaults/diagram.md"),
-        ("Ask", "coach/prompts/ask.md", "coach/defaults/ask.md"),
-        ("Debrief", "coach/prompts/debrief.md", "coach/defaults/debrief.md"),
-        ("Knowledge — база знаний к интервью (большая)", "coach/knowledge/knowledge.md", nil),
-        ("Glossary — термины для распознавания", "glossary.txt", "coach/defaults/glossary.txt"),
-        ("Send prefix — для Send в окно", "send_prefix.txt", "coach/defaults/send_prefix.txt"),
-    ]
+    private var files: [(String, String, String?)] { [
+        (L("Context — кто я, роль, проекты", "Context: who I am, the role, my projects"), "coach/prompts/context.md", Prefs.defaultsDir + "/context.md"),
+        (L("System — правила коуча", "System: coach rules"), "coach/prompts/system.md", Prefs.defaultsDir + "/system.md"),
+        ("Hint (⌘1)", "coach/prompts/hint.md", Prefs.defaultsDir + "/hint.md"),
+        ("Expand (⌥⌘3)", "coach/prompts/expand.md", Prefs.defaultsDir + "/expand.md"),
+        ("Feedback (⌥⌘2)", "coach/prompts/feedback.md", Prefs.defaultsDir + "/feedback.md"),
+        ("Diagram (⌥⌘4)", "coach/prompts/diagram.md", Prefs.defaultsDir + "/diagram.md"),
+        ("Ask", "coach/prompts/ask.md", Prefs.defaultsDir + "/ask.md"),
+        ("Debrief", "coach/prompts/debrief.md", Prefs.defaultsDir + "/debrief.md"),
+        (L("Knowledge — база знаний к интервью (большая)", "Knowledge: interview knowledge base (large)"), "coach/knowledge/knowledge.md", nil),
+        (L("Glossary — термины для распознавания", "Glossary: terms for speech recognition"), "glossary.txt", "coach/defaults/glossary.txt"),
+        (L("Send prefix — для Send в окно", "Send prefix: for Send to window"), "send_prefix.txt", "coach/defaults/send_prefix.txt"),
+    ] }
 
     init(projectDir: String) {
         self.projectDir = projectDir
@@ -138,40 +146,40 @@ final class SettingsController: NSObject, NSWindowDelegate {
     }
 
     private func buildGeneral() -> NSView {
-        let lang = popup([("ru", "Русский (английские термины остаются латиницей)"), ("en", "English"), ("", "Автоопределение")],
+        let lang = popup([("ru", L("Русский (английские термины остаются латиницей)", "Русский / Russian (English terms stay in Latin)")), ("en", "English"), ("", L("Автоопределение", "Auto-detect"))],
                          selected: Prefs.language, action: #selector(langChanged(_:)))
-        let preview = popup([("parakeet", "Parakeet — быстро, мало нагружает GPU"), ("final", "Whisper — точнее, нагружает GPU"),
-                             ("off", "Выключено — только финальные строки")],
+        let preview = popup([("parakeet", L("Parakeet — быстро, мало нагружает GPU", "Parakeet: fast, light on the GPU")), ("final", L("Whisper — точнее, нагружает GPU", "Whisper: more accurate, heavier on the GPU")),
+                             ("off", L("Выключено — только финальные строки", "Off: final lines only"))],
                             selected: Prefs.preview, action: #selector(previewChanged(_:)))
-        let echo = check("Фильтровать эхо (звук из динамиков, без наушников)", Prefs.echoFilter, #selector(echoChanged(_:)))
-        let mic = check("Распознавать мой микрофон («Я»)", Prefs.micEnabled, #selector(micChanged(_:)))
-        let save = check("Сохранять транскрипты в transcripts/", Prefs.saveTranscripts, #selector(saveChanged(_:)))
-        let vp = check("Шумо- и эхоподавление микрофона (Apple Voice Processing)", Prefs.micVoiceProcessing, #selector(vpChanged(_:)))
+        let echo = check(L("Фильтровать эхо (звук из динамиков, без наушников)", "Echo filter (call audio from speakers, no headphones)"), Prefs.echoFilter, #selector(echoChanged(_:)))
+        let mic = check(L("Распознавать мой микрофон («Я»)", "Transcribe my microphone («Me»)"), Prefs.micEnabled, #selector(micChanged(_:)))
+        let save = check(L("Сохранять транскрипты в transcripts/", "Save transcripts to transcripts/"), Prefs.saveTranscripts, #selector(saveChanged(_:)))
+        let vp = check(L("Шумо- и эхоподавление микрофона (Apple Voice Processing)", "Mic noise and echo suppression (Apple Voice Processing)"), Prefs.micVoiceProcessing, #selector(vpChanged(_:)))
         let sens = NSSlider(value: -Prefs.micMinDb, minValue: 30, maxValue: 60, target: self, action: #selector(sensChanged(_:)))
-        sens.toolTip = "Левее — слышит только громкую близкую речь (меньше фона). Правее — слышит тише (и больше фона)."
-        let length = popup([("concise", "Коротко"), ("default", "Обычно"), ("detailed", "Подробно")],
+        sens.toolTip = L("Левее — слышит только громкую близкую речь (меньше фона). Правее — слышит тише (и больше фона).", "Left: only loud, close speech (less background). Right: quieter speech too (and more background).")
+        let length = popup([("concise", L("Коротко", "Short")), ("default", L("Обычно", "Normal")), ("detailed", L("Подробно", "Detailed"))],
                            selected: Prefs.answerLength, action: #selector(lengthChanged(_:)))
         let model = popup(Prefs.models.map { ($0.id, $0.label) }, selected: Prefs.coachModel, action: #selector(modelChanged(_:)))
         let debrief = popup(Prefs.models.map { ($0.id, $0.label) }, selected: Prefs.debriefModel, action: #selector(debriefChanged(_:)))
         let opacity = NSSlider(value: Prefs.opacity, minValue: 0.35, maxValue: 1.0, target: self, action: #selector(opacityChanged(_:)))
         let font = NSSlider(value: Prefs.fontSize, minValue: 11, maxValue: 28, target: self, action: #selector(fontChanged(_:)))
-        let compact = check("Компактный режим: только Coach, без транскрипта", Prefs.compact, #selector(compactChanged(_:)))
+        let compact = check(L("Компактный режим: только Coach, без транскрипта", "Compact mode: Coach only, no transcript"), Prefs.compact, #selector(compactChanged(_:)))
 
         let grid = NSGridView(views: [
-            [NSTextField(labelWithString: "Язык речи:"), lang],
-            [NSTextField(labelWithString: "Живой текст:"), preview],
+            [NSTextField(labelWithString: L("Язык речи:", "Speech language:")), lang],
+            [NSTextField(labelWithString: L("Живой текст:", "Live text:")), preview],
             [NSTextField(labelWithString: ""), echo],
             [NSTextField(labelWithString: ""), mic],
             [NSTextField(labelWithString: ""), save],
             [NSTextField(labelWithString: ""), vp],
-            [NSTextField(labelWithString: "Чувствит. микрофона:"), sens],
-            [NSTextField(labelWithString: "Длина подсказок:"), length],
-            [NSTextField(labelWithString: "Модель Coach:"), model],
-            [NSTextField(labelWithString: "Модель Debrief:"), debrief],
-            [NSTextField(labelWithString: "Прозрачность:"), opacity],
-            [NSTextField(labelWithString: "Размер текста:"), font],
+            [NSTextField(labelWithString: L("Чувствит. микрофона:", "Mic sensitivity:")), sens],
+            [NSTextField(labelWithString: L("Длина подсказок:", "Answer length:")), length],
+            [NSTextField(labelWithString: L("Модель Coach:", "Coach model:")), model],
+            [NSTextField(labelWithString: L("Модель Debrief:", "Debrief model:")), debrief],
+            [NSTextField(labelWithString: L("Прозрачность:", "Opacity:")), opacity],
+            [NSTextField(labelWithString: L("Размер текста:", "Text size:")), font],
             [NSTextField(labelWithString: ""), compact],
-            [NSTextField(labelWithString: ""), note("Язык, живой текст и эхо перезапускают распознавание (~5 с). Модели применяются со следующего запроса, контекст сессии сохраняется.\nГорячие клавиши: ⌘1 Hint · ⌥⌘2 Feedback · ⌥⌘3 Expand · ⌥⌘4 Diagram · ⌥⌘0 Stop · ⌥⌘T показать/скрыть · ⌥⌘S Send в окно.")],
+            [NSTextField(labelWithString: ""), note(L("Язык, живой текст и эхо перезапускают распознавание (~5 с). Модели применяются со следующего запроса, контекст сессии сохраняется.\nГорячие клавиши: ⌘1 Hint · ⌥⌘2 Feedback · ⌥⌘3 Expand · ⌥⌘4 Diagram · ⌥⌘0 Stop · ⌥⌘T показать/скрыть · ⌥⌘S Send в окно.", "Language, live text and echo settings restart speech recognition (~5 s); language also restarts the coach. Models apply from the next request; the session context is kept.\nHotkeys: ⌘1 Hint · ⌥⌘2 Feedback · ⌥⌘3 Expand · ⌥⌘4 Diagram · ⌥⌘0 Stop · ⌥⌘T show/hide · ⌥⌘S Send to window."))],
         ])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowSpacing = 10
@@ -254,9 +262,9 @@ final class SettingsController: NSObject, NSWindowDelegate {
         let hint: String
         switch f.1 {
         case "coach/prompts/context.md", "coach/prompts/system.md", "coach/knowledge/knowledge.md":
-            hint = "Применяется со следующего запроса (Claude перезапустится с той же сессией)."
-        case "glossary.txt": hint = "Применяется со следующей фразы. Держите коротко: Whisper читает ~800 символов."
-        default: hint = "Применяется со следующего запроса. Плейсхолдеры: {length}, {length_expand}, {text}."
+            hint = L("Применяется со следующего запроса (Claude перезапустится с той же сессией).", "Applies from the next request (Claude restarts with the same session).")
+        case "glossary.txt": hint = L("Применяется со следующей фразы. Держите коротко: Whisper читает ~800 символов.", "Applies from the next phrase. Keep it short: Whisper reads ~800 characters.")
+        default: hint = L("Применяется со следующего запроса. Плейсхолдеры: {length}, {length_expand}, {text}.", "Applies from the next request. Placeholders: {length}, {length_expand}, {text}.")
         }
         editorStatus.stringValue = f.1 + " — " + hint
     }
@@ -271,7 +279,7 @@ final class SettingsController: NSObject, NSWindowDelegate {
 
     private func confirmDiscard() -> Bool {
         let a = NSAlert()
-        a.messageText = "Сохранить изменения в \(currentFile)?"
+        a.messageText = L("Сохранить изменения в \(currentFile)?", "Save changes to \(currentFile)?")
         a.addButton(withTitle: "Save")
         a.addButton(withTitle: "Discard")
         a.addButton(withTitle: "Cancel")
@@ -316,7 +324,18 @@ final class SettingsController: NSObject, NSWindowDelegate {
 
     private func value(_ p: NSPopUpButton) -> String { p.selectedItem?.representedObject as? String ?? "" }
 
-    @objc private func langChanged(_ p: NSPopUpButton) { Prefs.language = value(p); onWorkerSettingsChanged?() }
+    @objc private func langChanged(_ p: NSPopUpButton) {
+        Prefs.language = value(p)
+        onLanguageChanged?()
+        DispatchQueue.main.async { [weak self] in          // rebuild the window in the new language
+            guard let self, let old = self.window else { return }
+            let frame = old.frame
+            old.orderOut(nil)
+            self.window = nil
+            self.show()
+            self.window?.setFrame(frame, display: true)
+        }
+    }
     @objc private func previewChanged(_ p: NSPopUpButton) { Prefs.preview = value(p); onWorkerSettingsChanged?() }
     @objc private func echoChanged(_ b: NSButton) { Prefs.echoFilter = b.state == .on; onWorkerSettingsChanged?() }
     @objc private func saveChanged(_ b: NSButton) { Prefs.saveTranscripts = b.state == .on; onWorkerSettingsChanged?() }

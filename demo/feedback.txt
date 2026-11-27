@@ -1,0 +1,2 @@
+Interviewer: How would you generate the short codes so that they never collide?
+Me: I'd use a counter. A database sequence gives every link a unique number, and I encode it in base62, so seven characters cover trillions of links. So the sequence doesn't become a hot spot, each app server reserves a block of IDs, say a thousand at a time. Random hashes would need a collision check on every write.

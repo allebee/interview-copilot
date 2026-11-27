@@ -1,3 +1,3 @@
-Интервьюер: Давайте перейдём к system design. Нужно сделать фичу: пользователь загружает промпт и несколько картинок, а агент генерирует видео заданной длины. Генерация идёт несколько минут.
-Я: Хорошо. Сначала уточню: сколько запросов в минуту ожидаем и что должен видеть пользователь, пока видео генерируется?
-Интервьюер: Допустим, тысяча запросов в минуту в пике. Пользователь хочет видеть прогресс и получить ссылку на готовое видео, даже если закрыл вкладку.
+Interviewer: Let's do some system design. Design a URL shortener: users paste a long URL and get a short link back. Expect about 100 million new links a month.
+Me: Sure. A couple of clarifying questions first: do links expire, and do we need click analytics?
+Interviewer: Links never expire, and yes, basic click stats per link. Reads are about a hundred times more frequent than writes.

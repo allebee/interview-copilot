@@ -2,19 +2,23 @@
 
 [Русская версия](README.ru.md)
 
-A floating window on top of your Zoom (or Google Meet) call. The top half shows the live conversation, labelled «Интервьюер» (interviewer) and «Я» (me). The bottom half shows answers from a Coach powered by your own **Claude Code** subscription.
+A translucent floating window on top of your video call: Zoom, Google Meet, Teams or anything else. The top half shows the live conversation, labelled **Interviewer** and **Me**. The bottom half shows answers from a Coach powered by your own **Claude Code** subscription:
+- hints for the current question;
+- architecture diagrams;
+- feedback on your answer;
+- a full debrief after the mock.
 
 Speech recognition runs locally on your Mac. Claude receives text only, and only when you press a button.
 
 > **For practice only.** Use it for mock interviews with a friend. When AI tools are not allowed in a real interview, quit the app (CC → Quit) before the call. Using it to get hidden help in a real interview is dishonest, and companies can and do reject candidates for it.
 
-| Hint (⌘1): a line to say right away + key points | Expand (⌥⌘3): architecture with a Mermaid diagram |
+| Hint (⌘1): a line to say right away + an answer plan | Expand (⌥⌘3): the architecture as a diagram |
 |---|---|
 | ![Hint](docs/screenshots/hint.png) | ![Expand](docs/screenshots/expand.png) |
+| **Feedback (⌥⌘2): a score and "say it like this"** | **Settings** |
+| ![Feedback](docs/screenshots/feedback.png) | ![Settings](docs/screenshots/settings.png) |
 
-<p align="center"><img src="docs/screenshots/settings.png" width="560" alt="Settings"><br><sub>Settings: speech language, live-preview model, echo filter, Coach model, answer length. A second tab edits every prompt.</sub></p>
-
-<sub>Screenshots come from the built-in demo mode: a scripted call, real Coach answers. The UI and default prompts are in Russian, and you can edit them.</sub>
+<sub>These are real Coach answers from the built-in [demo mode](#demo-mode): a scripted URL-shortener interview and the sample candidate in [`demo/context.md`](demo/context.md). The background is drawn by the demo snapshot tool to show the window's translucency.</sub>
 
 ## Requirements
 
@@ -68,10 +72,18 @@ open InterviewCopilot.app
    Without this, the hints are generic.
 4. Optionally, add your prep notes to **Knowledge** (`coach/knowledge/knowledge.md`) and your domain terms to **Glossary**.
 
-## Zoom or Google Meet
+## Language
 
-- **Zoom** (default): the app captures only the Zoom app's audio.
-- **Google Meet, Teams, or anything in a browser:** choose CC → **«Весь системный звук»** (all system audio), or start the app with `open InterviewCopilot.app --args --system`. In this mode everything playing on the Mac is labelled «Интервьюер», so mute music and notifications.
+The UI language and the default prompts follow **Settings → Speech language**:
+- **English:** English UI, English prompts, «Interviewer» / «Me»;
+- **Russian:** Russian UI and prompts, with English technical terms kept in Latin.
+
+Prompts you have edited yourself (`coach/prompts/`) are used in any language.
+
+## Your call app
+
+- **Zoom** (default source): the app captures only the Zoom app's audio.
+- **Google Meet, Teams, or any call in a browser:** choose CC → **Source: All system audio**, or start the app with `open InterviewCopilot.app --args --system`. In this mode everything playing on the Mac counts as the interviewer, so mute music and notifications.
 
 Use headphones. On laptop speakers, the mic hears the other side. The echo filter cuts most of that echo, but short replies can get lost.
 
@@ -108,18 +120,14 @@ Everything is editable in Settings → Prompts, with Save / Revert / Reset to de
 | `glossary.txt` | Terms for Whisper to spell correctly (keep it ~800 characters) |
 | `send_prefix.txt` | Prefix for Send to window |
 
-Shipped defaults live in `coach/defaults/`. Your own copies (`coach/prompts/`, `coach/knowledge/`, `glossary.txt`) and all transcripts and logs are git-ignored, so `git pull` never overwrites them and you never commit them by accident.
-
-The default prompts and UI are in Russian. To make the Coach answer in English:
-1. edit the first rule in `system.md`;
-2. set the speech language in Settings → General.
+Shipped defaults live in `coach/defaults/` (Russian) and `coach/defaults/en/` (English). Your own copies (`coach/prompts/`, `coach/knowledge/`, `glossary.txt`) and all transcripts and logs are git-ignored, so `git pull` never overwrites them and you never commit them by accident.
 
 General settings also cover the Coach model (Sonnet / Haiku / Opus), answer length, live-preview model, echo filter, mic sensitivity, opacity and font size.
 
 ## How it works
 
 ```
-Zoom audio ─ Core Audio tap ─┐                 ┌─ Parakeet v3 (MLX)  → grey live text, ~0.3 s
+Call audio ─ Core Audio tap ─┐                 ┌─ Parakeet v3 (MLX)  → grey live text, ~0.3 s
                              ├► worker.py ─VAD─┤
 Microphone ─ AVAudioEngine ──┘   (2 channels)  └─ Whisper turbo (MLX) + glossary → final line
                                      │ JSON
@@ -143,16 +151,22 @@ Automation: post the distributed notification `local.interviewcopilot.command` w
 Play a scripted conversation instead of listening to a call. Handy for trying the Coach without a friend, and for screenshots:
 
 ```bash
-open --env IC_DEMO="$PWD/demo/script.txt" InterviewCopilot.app
+open --env IC_DEMO="$PWD/demo/script.txt" InterviewCopilot.app --args -language en
 ```
 
-- Each line of the script is `Интервьюер: …` or `Я: …`.
+Then press ⌘1 or ⌥⌘3.
+- `demo/feedback.txt` contains an answer to rate with ⌥⌘2.
+- For personalised hints like the ones in the screenshots, paste [`demo/context.md`](demo/context.md) into Settings → Prompts → Context.
+- `-language en` applies to this launch only.
+
+- Each line of the script is `Interviewer: …` or `Me: …` (or `Интервьюер:` / `Я:`).
 - No audio is captured.
 - The window is not hidden from screen capture.
 
 The `local.interviewcopilot.command` notification also accepts these demo-only commands:
 - `size:700x600` resizes the window;
-- `snapshot:/path.png` saves the window to a PNG;
+- `split:150` sets the transcript height;
+- `snapshot:/path.png` saves the window as translucent glass over a generated background;
 - `settings` opens Settings;
 - `snapshot-settings:/path.png` saves the Settings window to a PNG.
 

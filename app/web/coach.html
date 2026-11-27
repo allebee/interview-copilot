@@ -54,6 +54,7 @@
 <script src="marked.min.js"></script>
 <script src="mermaid.min.js"></script>
 <script>
+  let LANG = "ru";
 (function () {
   if (!window.marked || !window.mermaid) { window.webkit?.messageHandlers?.zc?.postMessage("error: libraries failed to load"); }
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
@@ -72,7 +73,7 @@
       code(token) {
         const lang = (token.lang || "").trim().toLowerCase();
         if (lang === "mermaid") {
-          return `<div class="diagram pending" data-src="${encodeURIComponent(token.text)}" data-closed="${token.closed ? 1 : 0}">рисую диаграмму…</div>`;
+          return `<div class="diagram pending" data-src="${encodeURIComponent(token.text)}" data-closed="${token.closed ? 1 : 0}">${LANG === "en" ? "drawing the diagram…" : "рисую диаграмму…"}</div>`;
         }
         return `<pre><code>${esc(token.text)}</code></pre>`;
       },
@@ -114,13 +115,14 @@
   function place(div, src, res) {
     div.classList.remove("pending");
     if (res.svg) { div.innerHTML = res.svg; }
-    else { div.classList.add("failed"); div.innerHTML = `<pre><code>${esc(src)}</code></pre><div class="meta">диаграмма не отрисовалась: ${esc(res.error)}</div>`; }
+    else { div.classList.add("failed"); div.innerHTML = `<pre><code>${esc(src)}</code></pre><div class="meta">${LANG === "en" ? "the diagram failed to render" : "диаграмма не отрисовалась"}: ${esc(res.error)}</div>`; }
   }
 
   function nearBottom() { return innerHeight + scrollY >= document.body.scrollHeight - 60; }
 
   // state: {banner, empty, fontSize, cards:[{head, text, meta, state, old}], scroll}
   window.zcRender = function (state) {
+    LANG = state.lang || "ru";
     const stick = state.scroll || nearBottom();
     document.documentElement.style.setProperty("--fs", (state.fontSize || 14) + "px");
     document.getElementById("banner").textContent = state.banner || "";

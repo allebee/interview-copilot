@@ -3,7 +3,7 @@ import WebKit
 
 enum Speaker: String {
     case them, me
-    var label: String { self == .them ? "Интервьюер" : "Я" }
+    var label: String { self == .them ? L("Интервьюер", "Interviewer") : L("Я", "Me") }
     var color: NSColor { self == .them ? .systemTeal : .systemOrange }
 }
 
@@ -39,13 +39,13 @@ final class Overlay: NSObject, NSTextFieldDelegate, WKScriptMessageHandler, WKNa
     private let indicators = NSTextField(labelWithString: "")
     let askField = NSTextField()
 
-    let hintButton = Overlay.button("Hint", "Подсказка к последнему вопросу (⌘1). Во время ответа — начать заново.")
-    let expandButton = Overlay.button("Expand", "Развернуть последнюю подсказку глубже (⌥⌘3)")
-    let feedbackButton = Overlay.button("Feedback", "Оценка моего последнего ответа (⌥⌘2)")
-    let diagramButton = Overlay.button("Diagram", "Схема архитектуры + таблица trade-off (⌥⌘4)")
-    let stopButton = Overlay.button("■", "Остановить ответ (⌥⌘0)")
-    let loginButton = Overlay.button("Login to Claude", "Откроет Terminal с `claude setup-token`: отдельный долгоживущий токен для Interview Copilot")
-    let settingsButton = Overlay.button("⚙︎", "Settings и промпты")
+    let hintButton = Overlay.button("Hint", L("Подсказка к последнему вопросу (⌘1). Во время ответа — начать заново.", "Hint for the last question (⌘1). While answering: start over."))
+    let expandButton = Overlay.button("Expand", L("Развернуть последнюю подсказку глубже (⌥⌘3)", "Go deeper on the last question (⌥⌘3)"))
+    let feedbackButton = Overlay.button("Feedback", L("Оценка моего последнего ответа (⌥⌘2)", "Rate my last answer (⌥⌘2)"))
+    let diagramButton = Overlay.button("Diagram", L("Схема архитектуры + таблица trade-off (⌥⌘4)", "Architecture diagram + trade-off table (⌥⌘4)"))
+    let stopButton = Overlay.button("■", L("Остановить ответ (⌥⌘0)", "Stop the answer (⌥⌘0)"))
+    let loginButton = Overlay.button("Login to Claude", L("Откроет Terminal с `claude setup-token`: отдельный долгоживущий токен для Interview Copilot", "Opens Terminal with `claude setup-token`: a dedicated long-lived token for Interview Copilot"))
+    let settingsButton = Overlay.button("⚙︎", L("Settings и промпты", "Settings and prompts"))
 
     var onAsk: ((String) -> Void)?
 
@@ -150,7 +150,7 @@ final class Overlay: NSObject, NSTextFieldDelegate, WKScriptMessageHandler, WKNa
         coachBox.addSubview(web)
         askField.frame = NSRect(x: 2, y: 2, width: coachBox.frame.width - 4, height: 22)
         askField.autoresizingMask = [.width, .maxYMargin]
-        askField.placeholderString = "Спросить коуча… (Enter)"
+        askField.placeholderString = L("Спросить коуча… (Enter)", "Ask the coach… (Enter)")
         askField.font = .systemFont(ofSize: 12)
         askField.bezelStyle = .roundedBezel
         askField.focusRingType = .none
@@ -233,6 +233,17 @@ final class Overlay: NSObject, NSTextFieldDelegate, WKScriptMessageHandler, WKNa
 
     var micOn = true { didSet { renderIndicators() } }
 
+    /// Demo screenshots: give the transcript `points` of height and the rest to the Coach.
+    func setTranscriptHeight(_ points: CGFloat) { split.setPosition(points, ofDividerAt: 0) }
+
+    /// Re-apply texts after the speech (= UI) language changed.
+    func applyLanguage() {
+        askField.placeholderString = L("Спросить коуча… (Enter)", "Ask the coach… (Enter)")
+        renderIndicators()
+        renderTranscript()
+        renderCoach()
+    }
+
     private func renderIndicators() {
         let s = NSMutableAttributedString()
         func dot(_ label: String, _ active: Bool, _ enabled: Bool = true) {
@@ -241,7 +252,7 @@ final class Overlay: NSObject, NSTextFieldDelegate, WKScriptMessageHandler, WKNa
             s.append(NSAttributedString(string: label + "  ", attributes: [.foregroundColor: enabled ? NSColor.secondaryLabelColor : .tertiaryLabelColor,
                                                                              .font: NSFont.systemFont(ofSize: 11, weight: .medium)]))
         }
-        dot("Zoom", activity.them)
+        dot(L("Звонок", "Call"), activity.them)
         dot("Mic", activity.me, micOn)
         s.append(NSAttributedString(string: claudeState, attributes: [.foregroundColor: NSColor.secondaryLabelColor,
                                                                        .font: NSFont.systemFont(ofSize: 11, weight: .medium)]))
@@ -333,7 +344,7 @@ final class Overlay: NSObject, NSTextFieldDelegate, WKScriptMessageHandler, WKNa
             s.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: para]))
         }
         if finals.isEmpty && partials.isEmpty {
-            s.append(NSAttributedString(string: "Здесь появится диалог: «Интервьюер» — звук Zoom, «Я» — ваш микрофон.",
+            s.append(NSAttributedString(string: L("Здесь появится диалог: «Интервьюер» — звук Zoom, «Я» — ваш микрофон.", "The conversation shows up here: «Interviewer» is the call audio, «Me» is your microphone."),
                                         attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.tertiaryLabelColor]))
         }
         for i in start..<finals.count { line(finals[i].0, finals[i].1, dim: i < sentToWindowUpTo, partial: false) }
@@ -432,12 +443,12 @@ final class Overlay: NSObject, NSTextFieldDelegate, WKScriptMessageHandler, WKNa
             var head = "◆ " + (titles[c.mode] ?? c.mode.uppercased())
             if !c.question.isEmpty { head += "  ·  " + c.question }
             var meta = c.meta
-            if c.state == "stopped" { meta = "остановлено" + (meta.isEmpty ? "" : " · " + meta) }
+            if c.state == "stopped" { meta = L("остановлено", "stopped") + (meta.isEmpty ? "" : " · " + meta) }
             return ["head": head, "text": c.text, "meta": meta, "state": c.state, "old": i < cards.count - 1]
         }
         let state: [String: Any] = [
-            "cards": payload, "banner": banner, "fontSize": Double(fontSize - 1), "scroll": coachScrollRequested,
-            "empty": "Coach: ⌘1 Hint — подсказка к вопросу · ⌥⌘3 Expand — глубже · ⌥⌘4 Diagram — схема архитектуры · ⌥⌘2 Feedback — разбор ответа · поле ниже — свой вопрос · Debrief в меню CC.",
+            "cards": payload, "banner": banner, "lang": Prefs.language == "en" ? "en" : "ru", "fontSize": Double(fontSize - 1), "scroll": coachScrollRequested,
+            "empty": L("Coach: ⌘1 Hint — подсказка к вопросу · ⌥⌘3 Expand — глубже · ⌥⌘4 Diagram — схема архитектуры · ⌥⌘2 Feedback — разбор ответа · поле ниже — свой вопрос · Debrief в меню CC.", "Coach: ⌘1 Hint for the question · ⌥⌘3 Expand to go deeper · ⌥⌘4 Diagram of the architecture · ⌥⌘2 Feedback on your answer · the field below for your own question · Debrief in the CC menu."),
         ]
         coachScrollRequested = false
         guard let data = try? JSONSerialization.data(withJSONObject: state), let json = String(data: data, encoding: .utf8) else { return }

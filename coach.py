@@ -42,10 +42,24 @@ PROMPTS = os.path.join(COACH_DIR, "prompts")
 DEFAULTS = os.path.join(COACH_DIR, "defaults")
 KNOWLEDGE = os.path.join(COACH_DIR, "knowledge", "knowledge.md")
 
+LANG = "ru"   # --lang: "en" switches default prompts and the text this bridge adds to them
+
+
+def T(ru, en):
+    return en if LANG == "en" else ru
+
+
 LENGTH = {   # {length} / {length_expand} placeholders in the prompt files
-    "concise": ("до 40 слов (system design — до 80)", "до 60 слов"),
-    "default": ("до 70 слов (system design — до 130)", "до 100 слов"),
-    "detailed": ("до 120 слов (system design — до 220)", "до 180 слов"),
+    "ru": {
+        "concise": ("до 40 слов (system design — до 80)", "до 60 слов"),
+        "default": ("до 70 слов (system design — до 130)", "до 100 слов"),
+        "detailed": ("до 120 слов (system design — до 220)", "до 180 слов"),
+    },
+    "en": {
+        "concise": ("up to 40 words (system design: up to 80)", "up to 60 words"),
+        "default": ("up to 70 words (system design: up to 130)", "up to 100 words"),
+        "detailed": ("up to 120 words (system design: up to 220)", "up to 180 words"),
+    },
 }
 AUTH_MARKERS = ("Failed to authenticate", "Please run /login", "OAuth", "not logged in", "Invalid API key")
 
@@ -64,8 +78,8 @@ def log(msg):
 
 
 def prompt_file(name):
-    """coach/prompts/<name>.md, falling back to the shipped default."""
-    for d in (PROMPTS, DEFAULTS):
+    """coach/prompts/<name>.md, falling back to the shipped default for the language."""
+    for d in (PROMPTS, os.path.join(DEFAULTS, "en"), DEFAULTS) if LANG == "en" else (PROMPTS, DEFAULTS):
         p = os.path.join(d, name + ".md")
         try:
             return open(p, encoding="utf-8").read().strip()
@@ -86,15 +100,18 @@ def prompts_mtime():
 
 def system_prompt():
     ctx = prompt_file("context")
-    sp = prompt_file("system") + ("\n\n# Контекст кандидата\n\n" + ctx if ctx else "")
+    sp = prompt_file("system") + ("\n\n" + T("# Контекст кандидата", "# Candidate context") + "\n\n" + ctx if ctx else "")
     try:
         kb = open(KNOWLEDGE, encoding="utf-8").read().strip()
     except OSError:
         kb = ""
     if kb:
-        sp += ("\n\n# База знаний (подготовка к интервью)\n"
-               "Используй её как источник фактов о моих системах и готовых формулировок. "
-               "При расхождении с разделом «Контекст кандидата» верен «Контекст кандидата».\n\n" + kb)
+        sp += T("\n\n# База знаний (подготовка к интервью)\n"
+                "Используй её как источник фактов о моих системах и готовых формулировок. "
+                "При расхождении с разделом «Контекст кандидата» верен «Контекст кандидата».\n\n",
+                "\n\n# Knowledge base (interview prep)\n"
+                "Use it as the source of facts about my systems and of ready-made wording. "
+                "If it disagrees with «Candidate context», «Candidate context» wins.\n\n") + kb
     return sp
 
 
@@ -256,15 +273,16 @@ class Coach:
                 st = auth_status()
                 self.logged_in = st["loggedIn"]
                 out("auth", **st)
-                out("warning", msg="Токен Interview Copilot не принят — временно работаю через обычный логин. Создайте новый: CC → Login to Claude.")
-                out("error", msg="Токен отклонён, переключился на обычный логин — повторите запрос.", auth=False)
+                out("warning", msg=T("Токен Interview Copilot не принят — временно работаю через обычный логин. Создайте новый: CC → Login to Claude.", "The Interview Copilot token was rejected; using your regular login for now. Make a new one: CC → Login to Claude."))
+                out("error", msg=T("Токен отклонён, переключился на обычный логин — повторите запрос.", "Token rejected, switched to your regular login: repeat the request."), auth=False)
                 return
             self.logged_in = False
             out("auth", loggedIn=False, subscription="", error="")
         out("error", msg=res[:400], auth=auth)
 
     def turn(self, mode, req):
-        length = LENGTH.get(req.get("length", "default"), LENGTH["default"])
+        lengths = LENGTH[LANG]
+        length = lengths.get(req.get("length", "default"), lengths["default"])
         template = prompt_file(mode)
         try:
             instruction = template.format(length=length[0], length_expand=length[1], text=req.get("text", ""))
@@ -274,9 +292,10 @@ class Coach:
         new = self.unacked + list(req.get("new") or [])   # resend lines from a stopped / failed turn
         self.unacked = new
         if new:
-            parts.append("Новые реплики:\n" + "\n".join(new))
+            parts.append(T("Новые реплики:", "New lines:") + "\n" + "\n".join(new))
         if req.get("current"):
-            parts.append("Говорится прямо сейчас (может быть оборвано):\n" + "\n".join(req["current"]))
+            parts.append(T("Говорится прямо сейчас (может быть оборвано):", "Being said right now (may be cut off):") + "\n"
+                         + "\n".join(req["current"]))
         parts.append(instruction)
         msg = {"type": "user", "message": {"role": "user", "content": "\n\n".join(parts)}}
 
@@ -327,7 +346,7 @@ class Coach:
         out("start", mode="debrief")
         lines = req.get("all") or []
         if not lines:
-            out("error", msg="Транскрипт пуст — нечего разбирать.", auth=False)
+            out("error", msg=T("Транскрипт пуст — нечего разбирать.", "The transcript is empty: nothing to review."), auth=False)
             return
         exe = claude_bin()
         if not exe:
@@ -366,7 +385,7 @@ class Coach:
             self._finish_error("debrief", res)
             return
         path = os.path.join(folder, "debrief.md")
-        footer = (f"\n\n---\nКоуч-сессия во время mock: `cd {COACH_DIR} && claude --resume {self.session_id}`\n"
+        footer = (f"\n\n---\n{T('Коуч-сессия во время mock', 'Coach session during the mock')}: `cd {COACH_DIR} && claude --resume {self.session_id}`\n"
                   if self.has_history else "\n")
         with open(path, "w", encoding="utf-8") as f:
             f.write(("".join(chunks) or res) + footer)
@@ -443,7 +462,10 @@ def main():
     ap.add_argument("--model", default="claude-sonnet-5-5", help="model for hint/expand/feedback/ask")
     ap.add_argument("--debrief-model", default="claude-opus-5-5")
     ap.add_argument("--sessions", default=os.path.join(HERE, "sessions"))
+    ap.add_argument("--lang", default="ru", choices=["ru", "en"], help="language of default prompts")
     args = ap.parse_args()
+    global LANG
+    LANG = args.lang
 
     coach = Coach(args.model, args.debrief_model, args.sessions)
     atexit.register(coach.stop)
@@ -496,7 +518,8 @@ def main():
     if check_auth():
         coach.prewarm()
     if len(prompt_file("context")) < 200:
-        out("warning", msg="context.md почти пустой — подсказки будут общими. Заполните его: Settings → Prompts → Context.")
+        out("warning", msg=T("context.md почти пустой — подсказки будут общими. Заполните его: Settings → Prompts → Context.",
+                             "context.md is almost empty, so hints will be generic. Fill it in: Settings → Prompts → Context."))
 
     while True:
         req = q.get()
@@ -526,7 +549,7 @@ def main():
                     q.put(req)
                 else:
                     out("start", mode=cmd)
-                    out("error", msg="Claude Code не залогинен — нажмите «Login to Claude».", auth=True)
+                    out("error", msg=T("Claude Code не залогинен — нажмите «Login to Claude».", "Claude Code is not logged in: click «Login to Claude»."), auth=True)
             elif cmd == "debrief":
                 coach.debrief(req)
             elif cmd in ("hint", "expand", "feedback", "ask", "diagram"):
