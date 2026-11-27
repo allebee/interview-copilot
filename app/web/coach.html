@@ -1,0 +1,150 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline' 'unsafe-eval'; style-src 'self' file: 'unsafe-inline'; img-src data:; font-src data:">
+<style>
+  :root { --fs: 14px; --fg: #1d1d1f; --dim: #6e6e73; --faint: #a1a1a6; --accent: #8e44ad; --line: rgba(0,0,0,.12);
+          --code-bg: rgba(0,0,0,.06); --red: #d70015; --card-sep: rgba(0,0,0,.10); }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #f5f5f7; --dim: #a1a1a6; --faint: #6e6e73; --accent: #c39bd3; --line: rgba(255,255,255,.16);
+            --code-bg: rgba(255,255,255,.08); --red: #ff6961; --card-sep: rgba(255,255,255,.10); }
+  }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { font: var(--fs)/1.42 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; color: var(--fg);
+         padding: 4px 8px 10px; -webkit-font-smoothing: antialiased; overflow-wrap: anywhere; }
+  #banner { color: var(--red); font-weight: 500; font-size: 12px; margin: 2px 0 8px; white-space: pre-wrap; }
+  #banner:empty { display: none; }
+  .empty { color: var(--faint); font-size: 12px; }
+  .card { padding: 6px 0 8px; border-bottom: 1px solid var(--card-sep); }
+  .card:last-child { border-bottom: 0; }
+  .card.old { opacity: .55; }
+  .head { color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .02em; margin-bottom: 3px;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { color: var(--faint); font-size: 10.5px; margin-top: 4px; }
+  .card.error .meta { color: var(--red); }
+  .body > :first-child { margin-top: 0; }
+  .body > :last-child { margin-bottom: 0; }
+  p { margin: 4px 0; }
+  strong { font-weight: 650; }
+  h1, h2, h3, h4 { font-size: 1em; margin: 8px 0 3px; font-weight: 700; }
+  ul, ol { margin: 3px 0; padding-left: 1.3em; }
+  li { margin: 1px 0; }
+  code { font: calc(var(--fs) - 1.5px) ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-bg);
+         padding: 0 3px; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 6px 8px; border-radius: 6px; overflow-x: auto; margin: 5px 0; }
+  pre code { background: none; padding: 0; white-space: pre; }
+  table { border-collapse: collapse; margin: 6px 0; font-size: calc(var(--fs) - 1px); width: 100%; }
+  th, td { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; text-align: left; }
+  th { background: var(--code-bg); font-weight: 600; }
+  blockquote { margin: 4px 0; padding-left: 8px; border-left: 3px solid var(--line); color: var(--dim); }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
+  .diagram { margin: 6px 0; padding: 6px; background: var(--code-bg); border-radius: 8px; text-align: center; overflow-x: auto; }
+  .diagram svg { max-width: 100%; height: auto; }
+  .diagram.pending { color: var(--faint); font-size: 11px; text-align: left; }
+  .diagram.failed pre { text-align: left; }
+  .cursor::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="banner"></div>
+<div id="cards"></div>
+<script>window.onerror = (m, s, l) => window.webkit?.messageHandlers?.zc?.postMessage("error: " + m + " @" + l);</script>
+<script src="marked.min.js"></script>
+<script src="mermaid.min.js"></script>
+<script>
+(function () {
+  if (!window.marked || !window.mermaid) { window.webkit?.messageHandlers?.zc?.postMessage("error: libraries failed to load"); }
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default",
+                       flowchart: { curve: "basis", padding: 8 }, fontFamily: "-apple-system, sans-serif" });
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const svgCache = new Map();          // mermaid source -> svg (or {error})
+  const inflight = new Set();
+  let seq = 0;
+
+  marked.use({
+    gfm: true, breaks: true,
+    renderer: {
+      html(token) { return esc(token.text || token.raw || ""); },   // never inject raw HTML from the model
+      code(token) {
+        const lang = (token.lang || "").trim().toLowerCase();
+        if (lang === "mermaid") {
+          return `<div class="diagram pending" data-src="${encodeURIComponent(token.text)}" data-closed="${token.closed ? 1 : 0}">рисую диаграмму…</div>`;
+        }
+        return `<pre><code>${esc(token.text)}</code></pre>`;
+      },
+      link(token) { return `<u>${this.parser.parseInline(token.tokens)}</u>`; },
+      image(token) { return esc(token.text || ""); },
+    },
+  });
+
+  // marked treats an unterminated ``` as closed at end of input; mark whether the fence really closed
+  function fenceClosed(md, src) {
+    const i = md.lastIndexOf(src);
+    return i >= 0 && /\n```/.test(md.slice(i + src.length));
+  }
+
+  function renderDiagrams(root, streamingText) {
+    root.querySelectorAll(".diagram.pending").forEach(div => {
+      const src = decodeURIComponent(div.dataset.src);
+      if (streamingText !== null && !fenceClosed(streamingText, src)) return;   // still being written
+      const cached = svgCache.get(src);
+      if (cached) { place(div, src, cached); return; }
+      if (inflight.has(src)) return;
+      inflight.add(src);
+      const id = "m" + (++seq);
+      mermaid.render(id, src).then(r => {
+        svgCache.set(src, { svg: r.svg });
+      }).catch(e => {
+        svgCache.set(src, { error: String(e && e.message || e).split("\n")[0] });
+        document.getElementById("d" + id)?.remove();
+      }).finally(() => {
+        inflight.delete(src);
+        document.querySelectorAll(".diagram.pending").forEach(d => {
+          const s = decodeURIComponent(d.dataset.src);
+          if (svgCache.has(s)) place(d, s, svgCache.get(s));
+        });
+      });
+    });
+  }
+
+  function place(div, src, res) {
+    div.classList.remove("pending");
+    if (res.svg) { div.innerHTML = res.svg; }
+    else { div.classList.add("failed"); div.innerHTML = `<pre><code>${esc(src)}</code></pre><div class="meta">диаграмма не отрисовалась: ${esc(res.error)}</div>`; }
+  }
+
+  function nearBottom() { return innerHeight + scrollY >= document.body.scrollHeight - 60; }
+
+  // state: {banner, empty, fontSize, cards:[{head, text, meta, state, old}], scroll}
+  window.zcRender = function (state) {
+    const stick = state.scroll || nearBottom();
+    document.documentElement.style.setProperty("--fs", (state.fontSize || 14) + "px");
+    document.getElementById("banner").textContent = state.banner || "";
+    const box = document.getElementById("cards");
+    if (!state.cards.length) {
+      box.innerHTML = `<div class="empty">${esc(state.empty || "")}</div>`;
+    } else {
+      box.innerHTML = state.cards.map((c, i) => {
+        const streaming = c.state === "streaming";
+        const body = c.text ? marked.parse(c.text) : (streaming ? "<p>…</p>" : "");
+        return `<div class="card ${c.old ? "old" : ""} ${c.state}" data-i="${i}">
+          <div class="head" title="${esc(c.head)}">${esc(c.head)}</div>
+          <div class="body ${streaming ? "cursor" : ""}">${body}</div>
+          ${c.meta ? `<div class="meta">${esc(c.meta)}</div>` : ""}</div>`;
+      }).join("");
+      box.querySelectorAll(".card").forEach(el => {
+        const c = state.cards[+el.dataset.i];
+        renderDiagrams(el, c.state === "streaming" ? c.text : null);
+      });
+    }
+    if (stick) scrollTo(0, document.body.scrollHeight);
+  };
+  window.webkit?.messageHandlers?.zc?.postMessage("ready");
+})();
+</script>
+</body>
+</html>

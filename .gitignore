@@ -1,0 +1,20 @@
+# Build / env
+.venv/
+__pycache__/
+*.pyc
+ZoomCaptions.app/
+models/
+
+# Personal data: your prompts, knowledge base, transcripts, logs
+coach/prompts/*
+!coach/prompts/.gitkeep
+coach/knowledge/*
+!coach/knowledge/README.md
+coach/.system_prompt.md
+glossary.txt
+send_prefix.txt
+transcripts/
+sessions/
+*.log
+PLAN.md
+.DS_Store
