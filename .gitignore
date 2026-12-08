@@ -7,6 +7,7 @@ InterviewCopilot.app/
 models/
 
 # Personal data: your prompts, knowledge base, transcripts, logs
+coach/backup_*/
 coach/prompts/*
 !coach/prompts/.gitkeep
 coach/knowledge/*
